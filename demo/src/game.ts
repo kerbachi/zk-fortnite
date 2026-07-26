@@ -110,7 +110,7 @@ export class ArenaGame {
       0.1,
       200,
     );
-    this.camera.position.set(0, 28, 24);
+    this.camera.position.set(0, 12, -6);
 
     this.scene.background = new THREE.Color("#87b7c9");
     this.scene.fog = new THREE.Fog("#87b7c9", 55, 120);
@@ -566,17 +566,19 @@ export class ArenaGame {
   }
 
   private updateCamera(dt: number) {
-    const target = new THREE.Vector3(
-      this.player.mesh.position.x,
-      26,
-      this.player.mesh.position.z + 22,
+    const p = this.player.mesh.position;
+    const aim = this.player.aim;
+    // Third-person chase camera: trail behind the player along their facing
+    // direction, angled down enough that the mouse still lands on the ground.
+    const dist = 9;
+    const height = 10;
+    const desired = new THREE.Vector3(
+      p.x - aim.x * dist,
+      height,
+      p.z - aim.y * dist,
     );
-    this.camera.position.lerp(target, 1 - Math.pow(0.001, dt));
-    this.camera.lookAt(
-      this.player.mesh.position.x,
-      0.5,
-      this.player.mesh.position.z,
-    );
+    this.camera.position.lerp(desired, 1 - Math.pow(0.0016, dt));
+    this.camera.lookAt(p.x + aim.x * 4, 2.2, p.z + aim.y * 4);
   }
 
   private emitHud() {
