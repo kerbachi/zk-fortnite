@@ -77,6 +77,7 @@ export class ArenaGame {
   private targetStorm = 48;
   private stormTimer = 25;
   private phase = 1;
+  private spawnGrace = 0;
   private clock = new THREE.Clock();
   private running = false;
   private ended = false;
@@ -110,7 +111,7 @@ export class ArenaGame {
       0.1,
       200,
     );
-    this.camera.position.set(0, 28, 24);
+    this.camera.position.set(0, 12, -6);
 
     this.scene.background = new THREE.Color("#87b7c9");
     this.scene.fog = new THREE.Fog("#87b7c9", 55, 120);
@@ -127,7 +128,11 @@ export class ArenaGame {
       this.mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     };
     this.onMouseDown = (e) => {
-      if (e.button === 0) this.mouse.down = true;
+      if (e.button === 0) {
+        this.mouse.down = true;
+        // Fire on press so a single quick click shoots, not just holding.
+        if (this.player) this.tryShoot(this.player);
+      }
       if (e.button === 2) this.tryBuild();
     };
     this.onMouseUp = () => {
@@ -153,6 +158,7 @@ export class ArenaGame {
     this.targetStorm = 48;
     this.stormTimer = 22;
     this.phase = 1;
+    this.spawnGrace = 3;
     this.ended = false;
     this.running = true;
     this.clock.start();
@@ -353,6 +359,7 @@ export class ArenaGame {
 
   private updatePlayer(dt: number) {
     if (!this.player.alive) return;
+    this.spawnGrace = Math.max(0, this.spawnGrace - dt);
     const input = new THREE.Vector2(
       (this.keys.has("KeyD") || this.keys.has("ArrowRight") ? 1 : 0) -
         (this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0),
@@ -389,7 +396,7 @@ export class ArenaGame {
         if (dist > 10) move.set(dx, dz).normalize();
         else if (dist < 6) move.set(-dx, -dz).normalize();
         bot.cooldown = Math.max(0, bot.cooldown - dt);
-        if (dist < 22 && Math.random() < 0.02) this.tryShoot(bot);
+        if (dist < 22 && Math.random() < 0.005) this.tryShoot(bot);
         if (bot.mats >= BUILD_COST && Math.random() < 0.004) {
           this.placeWall(bot.mesh.position.x + bot.aim.x * 2.2, bot.mesh.position.z + bot.aim.y * 2.2, bot);
         }
@@ -456,8 +463,9 @@ export class ArenaGame {
             new THREE.Vector3(t.mesh.position.x, 1.1, t.mesh.position.z),
           );
           if (d < 0.9) {
-            t.hp -= b.fromPlayer ? 22 : 14;
             hit = true;
+            if (t.isPlayer && this.spawnGrace > 0) break;
+            t.hp -= b.fromPlayer ? 22 : 8;
             if (t.hp <= 0) this.kill(t);
             break;
           }
@@ -526,6 +534,7 @@ export class ArenaGame {
   }
 
   private applyStormDamage(actor: Actor, dt: number) {
+    if (actor.isPlayer && this.spawnGrace > 0) return;
     const d = Math.hypot(actor.mesh.position.x, actor.mesh.position.z);
     if (d > this.stormRadius) {
       actor.hp -= (8 + this.phase * 3) * dt;
@@ -566,17 +575,19 @@ export class ArenaGame {
   }
 
   private updateCamera(dt: number) {
-    const target = new THREE.Vector3(
-      this.player.mesh.position.x,
-      26,
-      this.player.mesh.position.z + 22,
+    const p = this.player.mesh.position;
+    const aim = this.player.aim;
+    // Third-person chase camera: trail behind the player along their facing
+    // direction, angled down enough that the mouse still lands on the ground.
+    const dist = 9;
+    const height = 10;
+    const desired = new THREE.Vector3(
+      p.x - aim.x * dist,
+      height,
+      p.z - aim.y * dist,
     );
-    this.camera.position.lerp(target, 1 - Math.pow(0.001, dt));
-    this.camera.lookAt(
-      this.player.mesh.position.x,
-      0.5,
-      this.player.mesh.position.z,
-    );
+    this.camera.position.lerp(desired, 1 - Math.pow(0.0016, dt));
+    this.camera.lookAt(p.x + aim.x * 4, 2.2, p.z + aim.y * 4);
   }
 
   private emitHud() {
