@@ -77,6 +77,7 @@ export class ArenaGame {
   private targetStorm = 48;
   private stormTimer = 25;
   private phase = 1;
+  private spawnGrace = 0;
   private clock = new THREE.Clock();
   private running = false;
   private ended = false;
@@ -127,7 +128,11 @@ export class ArenaGame {
       this.mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     };
     this.onMouseDown = (e) => {
-      if (e.button === 0) this.mouse.down = true;
+      if (e.button === 0) {
+        this.mouse.down = true;
+        // Fire on press so a single quick click shoots, not just holding.
+        if (this.player) this.tryShoot(this.player);
+      }
       if (e.button === 2) this.tryBuild();
     };
     this.onMouseUp = () => {
@@ -153,6 +158,7 @@ export class ArenaGame {
     this.targetStorm = 48;
     this.stormTimer = 22;
     this.phase = 1;
+    this.spawnGrace = 3;
     this.ended = false;
     this.running = true;
     this.clock.start();
@@ -353,6 +359,7 @@ export class ArenaGame {
 
   private updatePlayer(dt: number) {
     if (!this.player.alive) return;
+    this.spawnGrace = Math.max(0, this.spawnGrace - dt);
     const input = new THREE.Vector2(
       (this.keys.has("KeyD") || this.keys.has("ArrowRight") ? 1 : 0) -
         (this.keys.has("KeyA") || this.keys.has("ArrowLeft") ? 1 : 0),
@@ -389,7 +396,7 @@ export class ArenaGame {
         if (dist > 10) move.set(dx, dz).normalize();
         else if (dist < 6) move.set(-dx, -dz).normalize();
         bot.cooldown = Math.max(0, bot.cooldown - dt);
-        if (dist < 22 && Math.random() < 0.02) this.tryShoot(bot);
+        if (dist < 22 && Math.random() < 0.005) this.tryShoot(bot);
         if (bot.mats >= BUILD_COST && Math.random() < 0.004) {
           this.placeWall(bot.mesh.position.x + bot.aim.x * 2.2, bot.mesh.position.z + bot.aim.y * 2.2, bot);
         }
@@ -456,8 +463,9 @@ export class ArenaGame {
             new THREE.Vector3(t.mesh.position.x, 1.1, t.mesh.position.z),
           );
           if (d < 0.9) {
-            t.hp -= b.fromPlayer ? 22 : 14;
             hit = true;
+            if (t.isPlayer && this.spawnGrace > 0) break;
+            t.hp -= b.fromPlayer ? 22 : 8;
             if (t.hp <= 0) this.kill(t);
             break;
           }
@@ -526,6 +534,7 @@ export class ArenaGame {
   }
 
   private applyStormDamage(actor: Actor, dt: number) {
+    if (actor.isPlayer && this.spawnGrace > 0) return;
     const d = Math.hypot(actor.mesh.position.x, actor.mesh.position.z);
     if (d > this.stormRadius) {
       actor.hp -= (8 + this.phase * 3) * dt;
